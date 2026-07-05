@@ -1,0 +1,140 @@
+// Prisma schema — Undangan Digital SaaS
+// Provider: PostgreSQL (bisa pakai Supabase, Neon, Railway, dll — semua gampang di-hosting)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PlanType {
+  FREE
+  BASIC
+  PREMIUM
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  PENDING
+}
+
+enum RsvpStatus {
+  HADIR
+  TIDAK_HADIR
+  RAGU
+}
+
+model User {
+  id            String         @id @default(cuid())
+  name          String
+  email         String         @unique
+  password      String         // hashed (bcrypt)
+  role          String         @default("USER") // USER | VENDOR | ADMIN
+  createdAt     DateTime       @default(now())
+  invitations   Invitation[]
+  subscriptions Subscription[]
+}
+
+model Theme {
+  id          String       @id @default(cuid())
+  name        String
+  slug        String       @unique
+  previewImg  String?
+  isPremium   Boolean      @default(false)
+  templateKey String       // dipakai frontend untuk pilih komponen render
+  category    String       @default("umum") // umum | adat-jawa | adat-sunda | adat-batak | adat-minang | adat-bali | islami | kristiani | hindu
+  invitations Invitation[]
+}
+
+model Invitation {
+  id              String       @id @default(cuid())
+  slug            String       @unique // contoh: to-indah-partner -> domain.com/to-indah-partner
+  ownerId         String
+  owner           User         @relation(fields: [ownerId], references: [id])
+  themeId         String
+  theme           Theme        @relation(fields: [themeId], references: [id])
+
+  // Data mempelai / acara utama (dipakai untuk hero & countdown)
+  groomName       String
+  brideName       String
+  eventDate       DateTime
+  eventEndDate    DateTime?
+  location        String
+  locationMapUrl  String?
+  story           String?      @db.Text
+  musicUrl        String?
+
+  // Personalisasi budaya & agama — mempengaruhi ornamen, urutan acara default, ayat/doa
+  ethnicGroup     String?      // jawa | sunda | batak | minang | bugis | bali | dll
+  religion        String?      // islam | kristen | katolik | hindu | buddha | konghucu
+
+  // Fitur tambahan
+  liveStreamUrl   String?      // link YouTube/Zoom untuk yang tidak bisa hadir
+  bankAccounts    Json?        // array [{ bank, accountName, accountNumber }] untuk amplop digital
+  accessCode      String?      // kalau diisi, undangan privat & butuh kode ini untuk dibuka
+
+  // Kustomisasi
+  customDomain    String?      @unique
+  isPublished     Boolean      @default(false)
+  viewCount       Int          @default(0)
+
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  guests          Guest[]
+  galleryItems    GalleryItem[]
+  events          WeddingEvent[]
+}
+
+// Rangkaian acara — penting untuk adat yang biasanya multi-acara
+// (contoh: Siraman, Akad Nikah, Resepsi — beda jam/lokasi, satu undangan)
+model WeddingEvent {
+  id           String     @id @default(cuid())
+  invitationId String
+  invitation   Invitation @relation(fields: [invitationId], references: [id])
+  name         String     // "Akad Nikah", "Resepsi", "Siraman", dst
+  startTime    DateTime
+  endTime      DateTime?
+  location     String
+  mapUrl       String?
+  order        Int        @default(0)
+}
+
+model Guest {
+  id           String     @id @default(cuid())
+  invitationId String
+  invitation   Invitation @relation(fields: [invitationId], references: [id])
+  name         String
+  status       RsvpStatus?
+  message      String?    @db.Text
+  totalGuest   Int        @default(1)
+  checkedInAt  DateTime?
+  createdAt    DateTime   @default(now())
+}
+
+model GalleryItem {
+  id           String     @id @default(cuid())
+  invitationId String
+  invitation   Invitation @relation(fields: [invitationId], references: [id])
+  imageUrl     String
+  caption      String?
+  order        Int        @default(0)
+}
+
+model Subscription {
+  id         String             @id @default(cuid())
+  userId     String
+  user       User               @relation(fields: [userId], references: [id])
+  plan       PlanType
+  status     SubscriptionStatus @default(PENDING)
+  amount     Int
+  provider   String             @default("dompetx")
+  providerRefId String?         @unique // reference id dari DompetX
+  startDate  DateTime?
+  endDate    DateTime?
+  createdAt  DateTime           @default(now())
+}
